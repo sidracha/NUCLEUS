@@ -4,21 +4,50 @@ Siddhartha Rachabathuni, University of California, Irvine
 
 Built on the [NUCLEUS](https://github.com/therml-ai/NUCLEUS) pool boiling surrogate.
 
-## Code overview
+## Code
 
-- **Flow matching models:** `src/nucleus/models/nucleus2_moe_fm.py` (velocity and
-  residual), `nucleus2_moe_fm_prior.py` (corrector), and their Lightning modules
-  `flow_matching_module.py` and `prior_flow_matching_module.py`.
-- **BubbleML training:** `scripts/train.py` with the configs in
-  `config/model_cfg/flow_matching/`; Slurm jobs in `slurm-hpc3/submit_nucleus2_fm_*`.
-- **BubbleML rollouts:** `scripts/inf_fm.py` (velocity and residual) and
-  `scripts/inf_fm_prior.py` (corrector); `scripts/ensemble_rollouts.py` and
-  `slurm-hpc3/submit_fm_seed.sh` for the multi-seed rollouts.
-- **Kolmogorov flow:** `src/nucleus/data/kolmogorov.py` (dataset),
-  `src/nucleus/models/kolmogorov_moe.py` (model), and `scripts/train_kf_llpt.py`
-  (training, all four formulations, and test rollouts).
-- **Visualization and analysis:** `scripts/plot_rollout_metrics.py`,
-  `scripts/plot_saved_rollouts.py`, and `scripts/analyze_kf_rollouts.py`.
+- Models: `src/nucleus/models/nucleus2_moe_fm.py` (velocity, residual), `nucleus2_moe_fm_prior.py` (corrector), `kolmogorov_moe.py` (KF).
+- Training: `scripts/train.py` (BubbleML), `scripts/train_kf_llpt.py` (KF).
+- Rollouts: `scripts/inf_fm.py`, `scripts/inf_fm_prior.py`.
+- Analysis and plots: `scripts/plot_rollout_metrics.py`, `scripts/analyze_kf_rollouts.py`.
+
+## Data and checkpoints
+
+- BubbleML (128×128): [BubbleML](https://github.com/HPCForge/BubbleML); on HPC3 at `/share/crsp/lab/amowli/share/BubbleML_2_downsampled128_bicubic`.
+- Kolmogorov flow (Re 1000): `/share/crsp/lab/amowli/srachaba/kf_llpt64/KFvorticity_Re1000_N120_T320.npy`.
+- Checkpoints (HPC3):
+
+| Model | BubbleML | Kolmogorov flow |
+|---|---|---|
+| Deterministic | `/pub/srachaba/nucleus2_fm_logs/denim-capybara-59/checkpoints/last.ckpt` | `/share/crsp/lab/amowli/srachaba/kf_logs/kf_llpt_deterministic/best.pt` |
+| FM velocity | `/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/good-eon-82/checkpoints/last.ckpt` | `.../kf_logs/kf_llpt_velocity/best.pt` |
+| FM residual | `/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/fluent-dust-79/checkpoints/last.ckpt` | `.../kf_logs/kf_llpt_residual/best.pt` |
+| FM corrector | `/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/glorious-oath-87/checkpoints/last.ckpt` | `.../kf_logs/kf_llpt_half_corrector/best.pt` (prior: `kf_llpt_half_deterministic`) |
+
+## Running the main experiments
+
+Setup: `uv venv && source .venv/bin/activate && uv sync --extra cu130`.
+
+```bash
+# BubbleML training (velocity; for residual, add model_cfg.residual=true
+# 'model_cfg.noise_std=[0.053,0.171,0.51,0.394]' to the train.py call in the script)
+sbatch slurm-hpc3/submit_nucleus2_fm_train.sh
+# BubbleML corrector on the frozen deterministic prior
+sbatch slurm-hpc3/submit_nucleus2_fm_prior_train.sh flow_matching/nucleus2_moe_fm_prior_small_denim
+
+# BubbleML rollouts, frames 300-799, 3 RK4 steps, one sampling seed
+sbatch slurm-hpc3/submit_fm_seed.sh <velocity|residual> <seed> 3
+sbatch slurm-hpc3/submit_nucleus2_fm_prior_inf.sh glorious-oath-87 flow_matching/nucleus2_moe_fm_prior_small_denim <seed> num_flow_steps=3   # corrector
+
+# Kolmogorov flow (as in the report: no context noise, no rollout training); trains and rolls out 300 frames
+KF="--no-context-noise --ar-rollout-schedule 1 --ar-rollout-milestones"
+sbatch slurm-hpc3/submit_kf_llpt_train.sh <deterministic|velocity|residual> $KF
+TAG=half sbatch slurm-hpc3/submit_kf_llpt_train.sh deterministic $KF --blocks 2 --steps 30000   # corrector prior
+TAG=half sbatch slurm-hpc3/submit_kf_llpt_train.sh corrector $KF --blocks 2 --steps 30000 \
+  --prior-checkpoint /share/crsp/lab/amowli/srachaba/kf_logs/kf_llpt_half_deterministic/best.pt
+# extra sampling seeds for a trained KF flow model
+sbatch slurm-hpc3/submit_kf_llpt_train.sh <formulation> $KF --rollout-only --ensemble-seeds 1 2 3 4
+```
 
 ## Abstract
 

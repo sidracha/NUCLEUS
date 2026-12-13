@@ -4,6 +4,22 @@ Siddhartha Rachabathuni, University of California, Irvine
 
 Built on the [NUCLEUS](https://github.com/therml-ai/NUCLEUS) pool boiling surrogate.
 
+## Code overview
+
+- **Flow matching models:** `src/nucleus/models/nucleus2_moe_fm.py` (velocity and
+  residual), `nucleus2_moe_fm_prior.py` (corrector), and their Lightning modules
+  `flow_matching_module.py` and `prior_flow_matching_module.py`.
+- **BubbleML training:** `scripts/train.py` with the configs in
+  `config/model_cfg/flow_matching/`; Slurm jobs in `slurm-hpc3/submit_nucleus2_fm_*`.
+- **BubbleML rollouts:** `scripts/inf_fm.py` (velocity and residual) and
+  `scripts/inf_fm_prior.py` (corrector); `scripts/ensemble_rollouts.py` and
+  `slurm-hpc3/submit_fm_seed.sh` for the multi-seed rollouts.
+- **Kolmogorov flow:** `src/nucleus/data/kolmogorov.py` (dataset),
+  `src/nucleus/models/kolmogorov_moe.py` (model), and `scripts/train_kf_llpt.py`
+  (training, all four formulations, and test rollouts).
+- **Visualization and analysis:** `scripts/plot_rollout_metrics.py`,
+  `scripts/plot_saved_rollouts.py`, and `scripts/analyze_kf_rollouts.py`.
+
 ## Abstract
 
 Learned simulators are rolled out autoregressively for hundreds of steps, and

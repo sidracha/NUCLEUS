@@ -4,12 +4,6 @@ Siddhartha Rachabathuni, University of California, Irvine
 
 Built on the [NUCLEUS](https://github.com/therml-ai/NUCLEUS) pool boiling surrogate.
 
-<p align="center">
-  <img src="media/report/bubbleml_rollout.gif" alt="BubbleML rollout of subcooled FC-72 at 97 °C for the ground truth, deterministic, and three flow matching models">
-  <br>
-  <em>Predicted level set (SDF) for subcooled FC-72 at 97 °C, frames 304–799.</em>
-</p>
-
 ## Abstract
 
 Learned simulators are rolled out autoregressively for hundreds of steps, and
@@ -36,23 +30,3 @@ matching rather than by the level set. There the residual model is the best
 flow model, so the best formulation depends on the system. On both datasets the
 deterministic model wins early but drifts, while the flow models keep stable
 flow statistics.
-
-## Results
-
-**Pool boiling (BubbleML).** Normalized error over the rollout: the deterministic model is best early, and the corrector and velocity models overtake it later.
-
-![Normalized MAE over the rollout](media/report/mae_vs_time.png)
-
-Physical consistency: the deterministic model keeps the liquid divergence and Eikonal error near the ground truth, while the flow models do not.
-
-![Physical metrics over the rollout](media/report/physics_vs_time.png)
-
-![Predicted SDF snapshots](media/report/sdf_snapshots.png)
-
-**Kolmogorov flow.** The flow models are noisy even without a level set, but they keep stable flow statistics, while the deterministic model loses enstrophy and its spectrum error keeps growing.
-
-![Kolmogorov flow vorticity, MAE and enstrophy](media/report/kf_summary.png)
-
-<p align="center">
-  <img src="media/report/kf_spectrum_error_vs_time.png" alt="Kolmogorov flow energy spectrum error over the rollout" width="60%">
-</p>

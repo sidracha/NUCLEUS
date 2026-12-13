@@ -1,0 +1,31 @@
+name: nucleus2_moe_fm_prior
+train_module_name: prior_flow_matching
+# frozen large deterministic NUCLEUS (164M); its forecast is the flow's source
+prior_ckpt_path: /pub/srachaba/nucleus2_fm_logs/denim-capybara-59/checkpoints/last.ckpt
+prediction_target: velocity
+residual: false
+flow_time_power: 1.5
+# kept equal to northern-resonance-85 so only the prior and corrector size change.
+# Order: dfun, temperature, velx, vely
+noise_std: [0.053, 0.171, 0.510, 0.394]
+context_noise: true
+sdf_corruptions: true
+layout: "t h w c"
+params:
+  # small corrector (~17M) so prior + corrector stays close to denim's 164M alone
+  patch_size: 4
+  embed_dim: 256
+  cond_dim: 64
+  moe_intermediate_dim: 768
+  processor_blocks: 6
+  num_heads: 4
+  num_experts: 6
+  topk: 2
+  patching: "Linear"
+  activation_dtype: "bfloat16"
+  num_context_frames: ${history_time_window}
+  num_prior_frames: ${future_time_window}
+  # must match the prior's conditioning (denim-capybara-59: geometry, additive)
+  num_condition_channels: 4
+  condition_injection: additive
+  condition_maps: geometry

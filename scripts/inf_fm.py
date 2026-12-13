@@ -1,6 +1,5 @@
 import json
 import pathlib
-from types import SimpleNamespace
 
 import h5py
 import hydra
@@ -11,7 +10,7 @@ from inf import save_trajectory_as_hdf5
 from nucleus.data.conditioning import condition_map_kind, condition_maps
 from nucleus.data.normalize import get_normalizer
 from nucleus.models import load_model_from_checkpoint
-from nucleus.plot.plotting import plot_rollout, plot_rollout_stability
+from nucleus.plot.plotting import plot_case
 from nucleus.utils.set_fp32_precision import set_fp32_precision
 from nucleus.utils.sdf_reinit import sdf_reinit_sussman
 
@@ -121,18 +120,6 @@ def rollout(model, ground_truth: torch.Tensor, sim_params_dict: dict, normalizer
         trajectory = torch.cat([trajectory, forecast], dim=1)
 
     return trajectory[0, :cfg.trajectory_steps].cpu()
-
-
-def plot_case(case_root: pathlib.Path, sim_params_dict: dict, prediction, target, plot_every: int):
-    plot_dir = case_root / "plots"
-    plot_dir.mkdir(exist_ok=True)
-    # BubbleML_2 temperature is non-dimensional (0 = bulk, 1 = wall), but plot_temp takes
-    # its color range from the dimensional bulk/wall temps in the sim params
-    nondim_temp_range = {**sim_params_dict, "bulk_temp": 0.0, "heater": {**sim_params_dict["heater"], "wallTemp": 1.0}}
-    # plot_rollout only reads .fluid_params and .targets from its results argument
-    plot_inputs = SimpleNamespace(fluid_params=nondim_temp_range, targets=target)
-    plot_rollout(str(plot_dir), prediction, plot_inputs, step_size=plot_every, include_ground_truth=True)
-    plot_rollout_stability(str(plot_dir), prediction, target)
 
 
 def save_case(save_root: pathlib.Path, cfg: DictConfig, sim_params_dict: dict, prediction, target):

@@ -9,6 +9,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from nucleus.models import load_model_from_checkpoint
 from nucleus.data.normalize import get_normalizer
+from nucleus.plot.plotting import plot_case
 from nucleus.run_forward_trajectory import run_test, TestResults
 from nucleus.trajectory import Trajectory
 from nucleus.utils.set_fp32_precision import set_fp32_precision
@@ -69,6 +70,9 @@ def main(cfg: DictConfig):
         json_save_path = rollout_save_root / "sim_params.json"
         with open(json_save_path, "w") as handle:
             json.dump(test_results.sim_params, handle)
+        # divfree rollouts keep velocities on staggered faces, which plot_rollout can't draw
+        if cfg.get("plot", False) and isinstance(test_results.preds, torch.Tensor):
+            plot_case(rollout_save_root, test_results.sim_params, test_results.preds, test_results.targets, cfg.plot_every)
         
 if __name__ == "__main__":
     # pylint: disable=no-value-for-parameter

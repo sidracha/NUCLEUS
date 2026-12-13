@@ -49,6 +49,9 @@ def run_test(cfg, model, normalizer, test_file_path: str, trajectory_steps: int)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     window = slice(cfg.start_time, cfg.start_time + cfg.history_time_window)
+    # the SDF reinit pseudo-step scales with dx, so it must be the real spacing of this
+    # (possibly downsampled) grid rather than a fixed value
+    grid_spacing = (sim_params_dict["x_max"] - sim_params_dict["x_min"]) / gt_trajectory.shape[2]
 
     with torch.inference_mode():
         if is_divfree:
@@ -67,7 +70,7 @@ def run_test(cfg, model, normalizer, test_file_path: str, trajectory_steps: int)
             pred_trajectory: Trajectory = model.forward_trajectory(
                 initial_trajectory,
                 normalizer,
-                dx=1/32,
+                dx=grid_spacing,
                 input_time_window_size=cfg.history_time_window,
                 output_time_window_size=cfg.future_time_window,
                 trajectory_steps=trajectory_steps,
@@ -97,7 +100,7 @@ def run_test(cfg, model, normalizer, test_file_path: str, trajectory_steps: int)
                 initial_cells,
                 sim_params_dict,
                 normalizer,
-                dx=1/32,
+                dx=grid_spacing,
                 input_time_window_size=cfg.history_time_window,
                 output_time_window_size=cfg.future_time_window,
                 trajectory_steps=trajectory_steps,

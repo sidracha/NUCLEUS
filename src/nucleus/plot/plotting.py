@@ -1,5 +1,7 @@
 from calendar import c
 from dataclasses import dataclass
+import pathlib
+from types import SimpleNamespace
 from re import M
 import torch
 import matplotlib.pyplot as plt
@@ -121,16 +123,18 @@ def plot_rollout(
     step_size: int,
     include_ground_truth: bool = False,
 ):
-    def make_plot(timestep, rollout, targets):
-        sdf, temp, velx, vely = rollout[timestep].unbind(dim=-1)
+    bulk_temp = test_results.fluid_params["bulk_temp"]
+    heater_temp = test_results.fluid_params["heater"]["wallTemp"]
+
+    # takes single frames and no reference to test_results, so joblib ships one frame
+    # per task instead of pickling the whole rollout into every worker
+    def make_plot(timestep, frame, target_frame):
+        sdf, temp, velx, vely = frame.unbind(dim=-1)
         sdf = torch.flipud(sdf)
         temp = torch.flipud(temp)
         velx = torch.flipud(velx)
         vely = torch.flipud(vely)
         vel_mag = torch.sqrt(velx**2 + vely**2)
-
-        bulk_temp = test_results.fluid_params["bulk_temp"]
-        heater_temp = test_results.fluid_params["heater"]["wallTemp"]
 
         nrows = 2 if include_ground_truth else 1
         fig, axs = plt.subplots(nrows, 3, figsize=(10, 7 if include_ground_truth else 3.5), layout="constrained")
@@ -146,7 +150,7 @@ def plot_rollout(
         plt.colorbar(im, ax=pred_axs[2], fraction=0.04, pad=0.05)
 
         if include_ground_truth:
-            gt_sdf, gt_temp, gt_velx, gt_vely = targets[timestep].unbind(dim=-1)
+            gt_sdf, gt_temp, gt_velx, gt_vely = target_frame.unbind(dim=-1)
             gt_sdf = torch.flipud(gt_sdf)
             gt_temp = torch.flipud(gt_temp)
             gt_velx = torch.flipud(gt_velx)
@@ -170,7 +174,12 @@ def plot_rollout(
     targets = test_results.targets.squeeze(0)
     assert rollout.dim() == 4, "Rollout must be a 4D tensor (T, C, H, W)"
 
-    joblib.Parallel(n_jobs=4)(joblib.delayed(make_plot)(timestep, rollout, targets) for timestep in range(0, rollout.shape[0], step_size))
+    joblib.Parallel(n_jobs=4)(
+        # clone: pickling a view would still serialize the full underlying storage
+        joblib.delayed(make_plot)(timestep, rollout[timestep].clone(),
+                                  targets[timestep].clone() if include_ground_truth else None)
+        for timestep in range(0, rollout.shape[0], step_size)
+    )
     
 def plot_rollout_moe_overlay(
     save_dir: str,
@@ -340,3 +349,14 @@ if __name__ == "__main__":
     plt.colorbar(t, ax=axs[3], ticks=[-10, 0, 10], fraction=0.05, pad=0.05)
     plt.savefig("test.pdf", bbox_inches="tight")
     
+
+
+def plot_case(case_root, sim_params_dict: dict, prediction: torch.Tensor, target: torch.Tensor, plot_every: int):
+    plot_dir = pathlib.Path(case_root) / "plots"
+    plot_dir.mkdir(exist_ok=True)
+    # the rollouts are in degrees (the normalizer subtracts bulk_temp), so plot_temp's
+    # bulk-to-wall color range comes straight from the sim params
+    # plot_rollout only reads .fluid_params and .targets from its results argument
+    plot_inputs = SimpleNamespace(fluid_params=sim_params_dict, targets=target)
+    plot_rollout(str(plot_dir), prediction, plot_inputs, step_size=plot_every, include_ground_truth=True)
+    plot_rollout_stability(str(plot_dir), prediction, target)

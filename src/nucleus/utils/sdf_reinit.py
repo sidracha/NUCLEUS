@@ -41,40 +41,26 @@ def sdf_reinit_sussman(
         sdf:    redistanced SDF, same shape as sdf0
     """
     
-    sdf0_shape = sdf0.shape
-    if sdf0.dim() == 2:
-        sdf0 = sdf0[None, ...] # Add a batch dimension
-    if sdf0.dim() > 3:
-        # flatten axes before H and W
-        sdf0 = sdf0.view(-1, sdf0.shape[-2], sdf0.shape[-1])
-    
-    reinit_sdf = torch.empty_like(sdf0)
-    for i in range(sdf0.shape[0]):
-        sdf0_step = sdf0[i]
-        
-        if dy   is None: dy = dx
-        if dtau is None: dtau = 0.5 * min(dx, dy)
-        eps = 1e-6
+    if dy   is None: dy = dx
+    if dtau is None: dtau = 0.5 * min(dx, dy)
+    eps = 1e-6
 
-        dsdf_dx = _ddx(sdf0_step, dx)
-        dsdf_dy = _ddy(sdf0_step, dy)
-        grad_mag0 = torch.sqrt(dsdf_dx**2 + dsdf_dy**2 + eps)
-        S = sdf0_step / torch.sqrt(sdf0_step**2 + (grad_mag0 * dx)**2 + eps)
-        S = S.detach() # smoothed sdf is frozen across iterations and not backpropped through
+    dsdf_dx = _ddx(sdf0, dx)
+    dsdf_dy = _ddy(sdf0, dy)
+    grad_mag0 = torch.sqrt(dsdf_dx**2 + dsdf_dy**2 + eps)
+    S = sdf0 / torch.sqrt(sdf0**2 + (grad_mag0 * dx)**2 + eps)
+    S = S.detach() # smoothed sdf is frozen across iterations and not backpropped through
 
-        sdf = sdf0_step.clone()
-        for _ in range(n_iter):
-            sdf_prev = sdf.clone()
-            grad_mag = godunov_grad_mag(sdf, S, dx, dy, eps)
-            sdf = sdf - dtau * S * (grad_mag - 1.0)
+    near_mask = sdf0.abs() < abs(near_threshold)
 
-            # only update away from interface
-            near_mask = abs(sdf0_step) < abs(near_threshold)
-            sdf[near_mask] = sdf0_step[near_mask]
-            
-        reinit_sdf[i] = sdf
+    sdf = sdf0.clone()
+    for _ in range(n_iter):
+        grad_mag = godunov_grad_mag(sdf, S, dx, dy, eps)
+        sdf = sdf - dtau * S * (grad_mag - 1.0)
+        # only update away from interface
+        sdf = torch.where(near_mask, sdf0, sdf)
 
-    return reinit_sdf.view(sdf0_shape)
+    return sdf
 
 def godunov_grad_mag(sdf, S, dx, dy, eps):
     # One-sided differences via convolution.
@@ -94,45 +80,49 @@ def godunov_grad_mag(sdf, S, dx, dy, eps):
     return grad_mag
 
 def _replicate_pad_h(sdf: torch.Tensor, pad_top: int = 0, pad_bottom: int = 0) -> torch.Tensor:
-    """Replicate-pad height dimension for a (H, W) tensor."""
+    """Replicate-pad height dimension; operates on the second-to-last axis."""
     parts = []
+    leading = sdf.shape[:-2]
+    width = sdf.shape[-1]
     if pad_top > 0:
-        parts.append(sdf[:1, :].expand(pad_top, -1))
+        parts.append(sdf[..., :1, :].expand(*leading, pad_top, width))
     parts.append(sdf)
     if pad_bottom > 0:
-        parts.append(sdf[-1:, :].expand(pad_bottom, -1))
-    return torch.cat(parts, dim=0)
+        parts.append(sdf[..., -1:, :].expand(*leading, pad_bottom, width))
+    return torch.cat(parts, dim=-2)
 
 def _replicate_pad_w(sdf: torch.Tensor, pad_left: int = 0, pad_right: int = 0) -> torch.Tensor:
-    """Replicate-pad width dimension for a (H, W) tensor."""
+    """Replicate-pad width dimension; operates on the last axis."""
     parts = []
+    leading = sdf.shape[:-2]
+    height = sdf.shape[-2]
     if pad_left > 0:
-        parts.append(sdf[:, :1].expand(-1, pad_left))
+        parts.append(sdf[..., :, :1].expand(*leading, height, pad_left))
     parts.append(sdf)
     if pad_right > 0:
-        parts.append(sdf[:, -1:].expand(-1, pad_right))
-    return torch.cat(parts, dim=1)
+        parts.append(sdf[..., :, -1:].expand(*leading, height, pad_right))
+    return torch.cat(parts, dim=-1)
 
 def _ddx(sdf: torch.Tensor, dx: float) -> torch.Tensor:
     """Central difference in x using replicate padding."""
     sdf_pad = _replicate_pad_h(sdf, pad_top=1, pad_bottom=1)
-    return (sdf_pad[2:, :] - sdf_pad[:-2, :]) / (2 * dx)
+    return (sdf_pad[..., 2:, :] - sdf_pad[..., :-2, :]) / (2 * dx)
 
 def _ddy(sdf: torch.Tensor, dy: float) -> torch.Tensor:
     """Central difference in y using replicate padding."""
     sdf_pad = _replicate_pad_w(sdf, pad_left=1, pad_right=1)
-    return (sdf_pad[:, 2:] - sdf_pad[:, :-2]) / (2 * dy)
+    return (sdf_pad[..., :, 2:] - sdf_pad[..., :, :-2]) / (2 * dy)
 
 def _one_sided_x(sdf: torch.Tensor, dx: float):
     """Forward and backward differences in x."""
     sdf_pad = _replicate_pad_h(sdf, pad_top=1, pad_bottom=1)
-    Dxm = (sdf_pad[1:-1, :] - sdf_pad[:-2, :]) / dx   # backward
-    Dxp = (sdf_pad[2:,   :] - sdf_pad[1:-1, :]) / dx  # forward
+    Dxm = (sdf_pad[..., 1:-1, :] - sdf_pad[..., :-2, :]) / dx   # backward
+    Dxp = (sdf_pad[..., 2:,   :] - sdf_pad[..., 1:-1, :]) / dx  # forward
     return Dxm, Dxp
 
 def _one_sided_y(sdf: torch.Tensor, dy: float):
     """Forward and backward differences in y."""
     sdf_pad = _replicate_pad_w(sdf, pad_left=1, pad_right=1)
-    Dym = (sdf_pad[:, 1:-1] - sdf_pad[:, :-2]) / dy   # backward
-    Dyp = (sdf_pad[:, 2:  ] - sdf_pad[:, 1:-1]) / dy  # forward
+    Dym = (sdf_pad[..., :, 1:-1] - sdf_pad[..., :, :-2]) / dy   # backward
+    Dyp = (sdf_pad[..., :, 2:  ] - sdf_pad[..., :, 1:-1]) / dy  # forward
     return Dym, Dyp

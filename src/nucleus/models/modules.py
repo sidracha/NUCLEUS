@@ -373,7 +373,8 @@ class MoEConditionedForecastModule(ModuleBase):
         if moe_outputs[0].router_output.router_type() != "bias":
             return
         router_idx = 0
-        for module in self.modules():
+        # only the trained model's routers produced these outputs; frozen submodules have their own
+        for module in self.model.modules():
             if isinstance(module, TopkRouterWithBias):
                 module.update_router_bias(moe_outputs[router_idx].router_output.tokens_per_expert)
                 router_idx += 1
@@ -552,5 +553,8 @@ def get_train_module(module_name: str):
     elif module_name == "flow_matching":
         from nucleus.models.flow_matching_module import FlowMatchingModule
         return FlowMatchingModule
+    elif module_name == "prior_flow_matching":
+        from nucleus.models.prior_flow_matching_module import PriorFlowMatchingModule
+        return PriorFlowMatchingModule
     else:
         raise ValueError(f"Module {module_name} not supported")

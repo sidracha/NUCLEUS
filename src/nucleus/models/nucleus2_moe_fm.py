@@ -38,6 +38,10 @@ class Nucleus2MoEFlowMatching(Nucleus2MoE):
         # rather than the old concat where 13-dim physics was swamped by embed_dim-dim time.
         self.sim_condition_proj = nn.Linear(self.num_sim_params, config.cond_dim)
         self.time_condition_proj = nn.Linear(config.embed_dim, config.cond_dim)
+        # Learned scalar gate on the debed skip. Init to 1 so training starts exactly
+        # at the vital-pine-60 regime; the model can decay toward zero if the
+        # cancel-embed(x_t) burden outweighs the output-norm stability it provides.
+        self.skip_gate = nn.Parameter(torch.ones(1))
         drop_path_probs = torch.linspace(0.0, 0.1, config.processor_blocks)
         self.blocks = nn.ModuleList([
             TransformerMoEBlock(
@@ -107,10 +111,9 @@ class Nucleus2MoEFlowMatching(Nucleus2MoE):
                 moe_outputs.append(moe_output)
 
         with record_function("debed"):
-            # No skip for velocity prediction: v* = delta - noise is constant in t,
-            # so the t-gated skip forces the transformer to learn a t-dependent
-            # cancellation strategy rather than the actual velocity field.
-            x = self.out_norm(x.to(self.debed_dtype))
+            # Learned scalar gate on the skip: starts at 1 (vital-pine-60 behavior) and
+            # can decay if the cancel-embed(x_t) burden outweighs the output-norm stability.
+            x = self.out_norm(x.to(self.debed_dtype) + self.skip_gate * skip.to(self.debed_dtype))
             x = self.debed(x[:, num_dropped_frames:, ...], target_shape=(h, w))
 
         return x.to(torch.float32), moe_outputs

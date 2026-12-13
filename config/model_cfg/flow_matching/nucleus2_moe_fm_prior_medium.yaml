@@ -1,0 +1,34 @@
+name: nucleus2_moe_fm_prior
+train_module_name: prior_flow_matching
+# frozen medium deterministic NUCLEUS; its forecast is the flow's source
+prior_ckpt_path: /pub/srachaba/nucleus2_fm_logs/effortless-lion-61/checkpoints/last.ckpt
+# the corrector predicts dz/dt along the straight line from source to target
+prediction_target: velocity
+# the prior forecast is already a full field, so there is no last-frame anchor
+residual: false
+flow_time_power: 1.0
+# source = prior forecast + noise_std * eps; must stay > 0 or the flow collapses to the
+# conditional mean. Start at the per-field window-change RMS (an upper bound on the
+# prior's error) and sweep downward. Order: dfun, temperature, velx, vely
+noise_std: [0.053, 0.171, 0.510, 0.394]
+context_noise: true
+sdf_corruptions: true
+layout: "t h w c"
+params:
+  patch_size: 4
+  embed_dim: 384
+  cond_dim: 64
+  moe_intermediate_dim: 1024
+  processor_blocks: 8
+  num_heads: 6
+  num_experts: 6
+  topk: 2
+  patching: "Linear"
+  activation_dtype: "bfloat16"
+  num_context_frames: ${history_time_window}
+  # the prior maps history_time_window frames to the same number of forecast frames
+  num_prior_frames: ${future_time_window}
+  # must match the prior's conditioning (effortless-lion-61: geometry, additive)
+  num_condition_channels: 4
+  condition_injection: additive
+  condition_maps: geometry

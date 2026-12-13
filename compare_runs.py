@@ -1,16 +1,7 @@
 """
 Compare rollout metrics between two inference runs.
-  run A: effortless-lion-61   (nucleus2 geom medium, no AR)
-  run B: jolly-frog-74        (nucleus2 FM medium, no AR)
-
-Metrics per case (matching previous compare tables):
-  - vapor fraction MAE         (time-averaged |pred_vf - gt_vf|)
-  - mean bubble count          (time-averaged pred bubble count)
-  - rollout error at frame 199 (MAE between pred/gt at final frame, avg over fields)
-  - SDF roughness at frame 199 (mean ||∇φ|| at final frame; truth ≈ 1)
-  - liquid temperature at heater MAE
-  - mean liquid temperature MAE
-  - eikonal                    (mean ||∇φ|| - 1 over full rollout)
+  run A: good-eon-82        (large FM)
+  run B: denim-capybara-59  (large nucleus, deterministic AR)
 """
 import h5py
 import json
@@ -20,8 +11,10 @@ from scipy.ndimage import label
 from skimage.feature import peak_local_max
 from skimage.segmentation import watershed
 
-RUN_A = pathlib.Path("/pub/srachaba/nucleus2_fm_logs/mild-elevator-78/checkpoints/rollouts_fm_residual_seed0")
-RUN_B = pathlib.Path("/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/fluent-dust-79/checkpoints/rollouts_fm_residual_seed0")
+RUN_A = pathlib.Path("/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/good-eon-82/checkpoints/rollouts_fm_full_seed0")
+RUN_B = pathlib.Path("/pub/srachaba/nucleus2_fm_logs/denim-capybara-59/checkpoints/rollouts")
+LABEL_A = "good-eon-82 (FM)"
+LABEL_B = "denim-capybara-59 (det)"
 
 FIELDS = ["dfun", "temperature", "velx", "vely"]
 # SDF/temperature are stored in physical units; grid is 128×128 cells on a 16×16 domain
@@ -156,7 +149,7 @@ for case in cases:
     pred_b, gt_b, sp_b = load(RUN_B / case)
     results[case] = (compute_metrics(pred_a, gt_a, sp_a),
                      compute_metrics(pred_b, gt_b, sp_b),
-                     gt_a)   # store gt for reference
+                     gt_a)
 
 METRIC_KEYS = ["vf_mae", "bubble_count", "rollout_mae", "rollout_err", "sdf_roughness", "lth_mae", "lt_mae", "eikonal",
                "mae_dfun", "mae_temperature", "mae_velx", "mae_vely"]
@@ -177,15 +170,12 @@ METRIC_LABELS = [
 
 # ── print table ──────────────────────────────────────────────────────────────
 print()
-print(f"  run A : mild-elevator-78 (med FM, new config, ~78k steps)")
-print(f"  run B : fluent-dust-79   (large FM, new config, ~75k steps)")
+print(f"  A : {LABEL_A}")
+print(f"  B : {LABEL_B}")
 print()
 
 C = 14
-header = f"{'metric':<28}" + "".join(f"{'A':>{C}}{'B':>{C}}{'Δ(B-A)':>{C}}" for _ in METRIC_KEYS[:1])
-# Print one metric-row per case, then summary
 
-# Per-case table
 for case, (ma, mb, gt) in results.items():
     print(f"── {case} ──")
     print(f"  {'metric':<30}{'A':>{C}}{'B':>{C}}{'Δ(B-A)':>{C}}")

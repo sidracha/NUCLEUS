@@ -4,6 +4,7 @@ from .nucleus2_moe import Nucleus2MoE, Nucleus2MoEConfig
 from .nucleus2_moe_divfree import Nucleus2MoEDivFree, Nucleus2MoEDivFreeConfig
 from .nucleus2_moe_phase import Nucleus2MoEPhase
 from .nucleus2_moe_fm import Nucleus2MoEFlowMatching, Nucleus2MoEFlowMatchingConcat
+from .nucleus2_moe_fm_prior import Nucleus2MoEFlowMatchingPrior
 from .unets import ModernUnet, ClassicUnet
 from .bubbleformer_vit import BubbleformerViT, BubbleformerFilmViT
 from nucleus.baseline.moe_dpot import MoEPOTNet as MoEPOTNetModule

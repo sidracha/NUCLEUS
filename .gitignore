@@ -34,3 +34,8 @@ CLAUDE.md
 #Codex stuff
 *.codex
 
+
+# class report (kept local)
+ml4sci-proj/
+ml4sci-overleaf-proj/
+ml4sci-overleaf-proj.zip

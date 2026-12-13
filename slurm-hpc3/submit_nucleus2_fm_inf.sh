@@ -24,7 +24,7 @@ export PYTHONNOUSERSITE=1
 python -c "import torch; print(torch.cuda.device_count()); print(torch.cuda.get_device_name(0)); x=torch.zeros(1, device='cuda'); print(x)"
 
 PYTHONNOUSERSITE=1 python scripts/inf_fm.py \
-  checkpoint_path=/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/fluent-dust-79/checkpoints/last.ckpt \
+  checkpoint_path=/share/crsp/lab/amowli/srachaba/nucleus2_fm_logs/stilted-voice-83/checkpoints/last.ckpt \
   model_cfg=flow_matching/nucleus2_moe_fm_concat_experiment \
   data_dir=/share/crsp/lab/amowli/share/BubbleML_2_downsampled128_bicubic \
   data_cfg=poolboiling128 \
@@ -32,6 +32,6 @@ PYTHONNOUSERSITE=1 python scripts/inf_fm.py \
   history_time_window=4 \
   future_time_window=4 \
   start_time=300 \
-  trajectory_steps=200 \
+  trajectory_steps=500 \
   seed=0 \
   plot=false

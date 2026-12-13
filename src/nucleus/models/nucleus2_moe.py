@@ -7,7 +7,7 @@ from rotary_embedding_torch import RotaryEmbedding
 from typing import Literal, Optional
 
 from nucleus.layers.adaptive_layernorm import AdaptiveLayerNorm
-from nucleus.layers.attention import NeighborhoodAttention
+from nucleus.layers.attention import FullAttention, NeighborhoodAttention
 from nucleus.layers.condition_encoder import ConditionEncoder
 from nucleus.layers.moe.topk_moe import TopkMoE, TopkMoEOutput, TopkRouterWithBias
 from nucleus.layers.droppath import DropPath
@@ -61,6 +61,8 @@ class Nucleus2MoEConfig:
     # FM conditioning: sim_params and time_embed are each projected to cond_dim and summed.
     # Only used by flow matching models; ignored by the base Nucleus2MoE.
     cond_dim: int = 64
+    # "full" attends across the whole space-time window; affordable only for small token grids
+    attention: Literal["neighborhood", "full"] = "neighborhood"
 
 
 def _config_to_dict(config: Nucleus2MoEConfig) -> dict:
@@ -118,7 +120,8 @@ class TransformerMoEBlock(nn.Module):
             softmax_first=False
         )
 
-        self.attention = NeighborhoodAttention(
+        attention_class = FullAttention if config.attention == "full" else NeighborhoodAttention
+        self.attention = attention_class(
             embed_dim=config.embed_dim, num_heads=config.num_heads,
             dtype=self.attention_dtype,
         )

@@ -1,89 +1,58 @@
-<h1 align="center" style="margin:0;">
-    NUCLEUS
-</h1>
+# Evaluating Flow Matching Formulations for Rollouts of Physical Systems
 
-<h3 align="center" style="margin: 0; margin-top: 0;">
-    ML Surrogates for pool boiling
-</h3>
+Siddhartha Rachabathuni, University of California, Irvine
+
+Built on the [NUCLEUS](https://github.com/therml-ai/NUCLEUS) pool boiling surrogate.
+
 <p align="center">
-  <a href="https://doi.org/10.5281/zenodo.20400967"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20400967.svg" alt="DOI"></a>
-  <a href="https://github.com/therml-ai/NUCLEUS/actions/workflows/main.yml"><img src="https://github.com/therml-ai/NUCLEUS/actions/workflows/main.yml/badge.svg" alt="Unit test action"></a>
+  <img src="media/report/bubbleml_rollout.gif" alt="BubbleML rollout of subcooled FC-72 at 97 °C for the ground truth, deterministic, and three flow matching models">
+  <br>
+  <em>Predicted level set (SDF) for subcooled FC-72 at 97 °C, frames 304–799.</em>
 </p>
 
-<figure>
-    <img src="media/subcooled_poolboiing_fc72_97c.gif" alt="Subcooled poolboiling of FC-72 with a heater temperature at 97 degrees celsius">
-    <div align="center">
-        <figcaption>Sample trajectory for subcooled poolboiling of FC-72 with a heater temperature of 97 °C</figcaption>
-    </div>
-</figure>
-<br>
+## Abstract
 
+Learned simulators are rolled out autoregressively for hundreds of steps, and
+small per-step errors compound into unstable trajectories and violations of
+physical constraints. Flow matching turns a forecaster into a generative model,
+but how its formulation affects long-horizon physical fidelity is poorly
+understood. We compare a deterministic NUCLEUS-MoE baseline against three flow
+matching formulations on the same backbone: velocity prediction of the full
+next state, velocity prediction of the residual from the last context frame,
+and a corrector that refines a frozen deterministic forecast. On 12 held-out
+pool boiling simulations from BubbleML, rolled out for 500 frames, we measure
+pointwise error, the continuous ranked probability score (CRPS) over five
+samples, and physical metrics: vapor distribution, liquid temperature, liquid
+divergence, and the Eikonal error of the level set. The deterministic model has
+the lowest single-sample error over 200 frames and the best physical
+consistency, while the corrector has the best CRPS, matches the baseline early,
+and its per-frame error drops below the baseline's after about 130 predicted
+frames (simulation frame 433). Its CRPS advantage is partly structural, since a
+single deterministic forecast is scored by its MAE. The two models trained from
+noise produce rough interfaces and divergent velocity fields; the residual model
+is the weakest and degrades steadily. Repeating the study on 2D Kolmogorov flow,
+which has no interface, shows the same roughness, so it is caused by flow
+matching rather than by the level set. There the residual model is the best
+flow model, so the best formulation depends on the system. On both datasets the
+deterministic model wins early but drifts, while the flow models keep stable
+flow statistics.
 
-This repository contains the source code for NUCLEUS: an ML-based surrogate for simulations of two-phase heat transfer (boiling!). Two-phase heat-transfer is an extremely efficient form of cooling, but it's dynamics are not fully understood and has a large design space. Typically, two-phase cooling systems are developed with numerical simulations and experimentation. The main issue with these is the time investment. High-fidelity simulations may require compute-days and experiments require manufacturing a cooling system and acquiring or developing different coolant liquids, etc.
+## Results
 
-We are exploring surrogates as approximate models of boiling that can be used to more rapidly evaluate cooling efficiency for different configurations of different fluid parameters, heater temperatures, and liquid temperatures. Current work focuses on nucleate pool boiling, with future work planned to expand this scope.
+**Pool boiling (BubbleML).** Normalized error over the rollout: the deterministic model is best early, and the corrector and velocity models overtake it later.
 
-## Installation
+![Normalized MAE over the rollout](media/report/mae_vs_time.png)
 
-The core of NUCLEUS is a PyTorch library that can be installed from source using [uv](https://github.com/astral-sh/uv). 
-Dependencies are listed in `pyproject.toml`.
+Physical consistency: the deterministic model keeps the liquid divergence and Eikonal error near the ground truth, while the flow models do not.
 
-```bash
-uv venv
-source .venv/bin/activate
-uv sync
-uv pip install -e .
-```
+![Physical metrics over the rollout](media/report/physics_vs_time.png)
 
-Run the unit test suite to verify that the installation was successful:
+![Predicted SDF snapshots](media/report/sdf_snapshots.png)
 
-```bash
-uv run pytest test/
-```
+**Kolmogorov flow.** The flow models are noisy even without a level set, but they keep stable flow statistics, while the deterministic model loses enstrophy and its spectrum error keeps growing.
 
-## BubbleML Dataset
+![Kolmogorov flow vorticity, MAE and enstrophy](media/report/kf_summary.png)
 
-We train and evaluate our models using the BubbleML dataset. This is hosted and available for download from [Huggingface](https://huggingface.co/datasets/hpcforge/BubbleML_2).
-
-## Repository Usage
-
-### Model Imports
-
-The core of NUCLEUS is a library, so the model implementations (and all component modules) can be imported and experimented with in your own code:
-
-```python
-from nucleus.models import Nucleus1NeighborMoE
-model = Nucleus1NeighborMoE(*args, **kwargs)
-```
-
-Different models may have different `__init__` paramters, these should match the fields listed in the corresponding `config/model_cfg`.
-
-Each model defines a `forward(x: CollatedBatch)` function. The input is always a `CollatedBatch`, which is defined in `src/nucleus/data/batching.py`
-
-### Training Scripts
-
-Experiment configurations use [hydra](https://github.com/facebookresearch/hydra) and all config files are stored in `config/`.
-Settings can be changed by modifying the config files and can overriden on the command line. A good default is
-
-```bash
-python scripts/train.py \
-    model_cfg=neighbor_moe/neighbor_moe_exp \
-    data_cfg=poolboiling \
-    normalizer_cfg=standard \
-    model_cfg.params.patch_size=16
-```
-
-### Evaluation Scripts
-
-The inference scripts share the config files used for training. The only requirement is to specify 1. the trained
-model checkpoint that you want to evaluate and 2. the corresponding `model_cfg` file.
-
-```bash
-python scripts/inf.py \
-    --checkpoint_path=/path/to/trained/model \
-    --model_cfg=config_for_checkpoint \
-    --model_cfg.params.patch_size=16
-```
-
-It is important that the model cfg matches the settings used for training. Including any parameters that were overriden
-on the command line when running the training script.
+<p align="center">
+  <img src="media/report/kf_spectrum_error_vs_time.png" alt="Kolmogorov flow energy spectrum error over the rollout" width="60%">
+</p>
